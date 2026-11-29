@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="sidebar" class="sidebar">
+    <div class="sidebar-card">
+        <h3>玩家狀態</h3>
+        <div class="sidebar-row"><span>名稱</span><span th:text="${player.name}">玩家</span></div>
+        <div class="sidebar-row"><span>目前波次</span><span th:text="${player.currentWave}">1</span></div>
+        <div class="sidebar-row"><span>最高波次</span><span th:text="${player.maxWaveReached}">1</span></div>
+        <div class="sidebar-row"><span>基地生命</span><span th:text="${player.baseHp}">20</span></div>
+        <div class="sidebar-row"><span>金幣</span><span th:text="${player.gold}">100</span></div>
+    </div>
+
+    <div class="sidebar-card">
+        <h3>即時紀錄</h3>
+        <div th:if="${logs.empty}" class="empty-log">尚無紀錄</div>
+        <div th:each="log : ${logs}" class="log-block">
+            <div class="log-header">
+                <span th:text="${log.category}">類別</span>
+                <span class="log-time" th:text="${#temporals.format(log.timestamp, 'HH:mm:ss')}">00:00:00</span>
+            </div>
+            <ul>
+                <li th:each="line : ${log.lines}" th:text="${line}"></li>
+            </ul>
+        </div>
+    </div>
+</div>
+</body>
+</html>

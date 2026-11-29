@@ -1,0 +1,14 @@
+target/
+maven/
+start.ps1
+*.log
+.vscode/
+tools/
+*.zip
+*.jar
+*.class
+Inspect*.java
+ListTables.java
+QueryDb.java
+ResetTables.java
+RunSql.java

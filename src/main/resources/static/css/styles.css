@@ -1,0 +1,84 @@
+:root { color-scheme: dark; }
+
+:root {
+    --bg: #0b0f16; /* 深藍黑背景 */
+    --surface: #121826; /* 卡片深藍 */
+    --text: #e8ecf1; /* 淺色文字 */
+    --muted: #8b96a8; /* 次要淺灰藍 */
+    --primary: #5a89e0; /* 主要藍 */
+    --danger: #d4726a; /* 危險紅 */
+    --radius: 12px;
+    --card-shadow: 0 6px 18px rgba(90,137,224,0.12);
+    --border-soft: rgba(232,236,241,0.10);
+    --border-xsoft: rgba(232,236,241,0.06);
+    --border-xxsoft: rgba(232,236,241,0.04);
+    --accent-blue: #5a89e0;
+    --surface-alt: #161e2e; /* 次要深藍表面色 */
+    --hp-bg: #161e2e;
+    --panel-dark: #0b0f16;
+    --panel-dark-border: #1b3158;
+    --gold: #c9a961;
+    --gold-bright: #e6c988;
+}
+body {
+    background: linear-gradient(180deg, #0d1420 0%, #0b0f16 100%);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+}
+.dark-bg {
+    background-color: transparent;
+}
+.card-dark {
+    background-color: var(--surface);
+    border: 1px solid rgba(232,236,241,0.10);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow);
+    color: var(--text);
+}
+.form-control-dark {
+    background-color: #161e2e;
+    border: 1px solid rgba(232,236,241,0.12);
+    color: var(--text);
+    border-radius: 8px;
+}
+.btn-gold {
+    background-color: var(--gold);
+    border-color: var(--gold);
+    color: #0b0f16;
+    border-radius: 10px;
+    padding: 10px 14px;
+}
+.btn-gold:hover {
+    background-color: var(--gold-bright);
+    border-color: var(--gold-bright);
+}
+
+.text-white { color: var(--text) !important; }
+.text-gold { color: var(--gold); }
+.text-muted { color: var(--muted) !important; }
+
+.btn { border-radius: 10px; }
+.btn-primary { background-color: var(--primary); border-color: var(--primary); }
+.btn-success { background-color: #6fae8c; border-color: #6fae8c; color: #0b0f16; }
+
+.choice-button {
+    background: transparent;
+    border: 1px solid rgba(90,137,224,0.20);
+    color: var(--text);
+    text-align: left;
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: 10px;
+}
+.choice-button:hover { background: rgba(90,137,224,0.10); border-color: rgba(90,137,224,0.35); }
+
+.marker { background: rgba(232,236,241,0.06); color: var(--muted); }
+.marker.active { background: var(--primary); color: #0b0f16; font-weight:700; }
+
+.hp-bar { background-color: #161e2e; border: 1px solid rgba(232,236,241,0.10); height: 20px; border-radius: 8px; overflow: hidden; }
+.hp-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--gold)); display:flex; align-items:center; justify-content:center; color:#0b0f16; font-weight:600; }
+
+@media (max-width: 576px) {
+    .btn { padding: 12px 10px; font-size: 16px; }
+    .choice-button { padding: 12px 14px; }
+}
