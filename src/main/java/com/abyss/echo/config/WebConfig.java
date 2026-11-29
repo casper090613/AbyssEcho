@@ -19,7 +19,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/game/**", "/home/**", "/intro")
+                .addPathPatterns("/game/**", "/home/**", "/intro", "/api/**")
                 .excludePathPatterns("/", "/login", "/css/**", "/js/**", "/images/**");
     }
 }
