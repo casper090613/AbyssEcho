@@ -7,15 +7,25 @@ import com.abyss.echo.repository.UserRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 @Service
 public class UserService {
 
+    private static final int MAX_LOGIN_FAILURES = 5;
+    private static final long LOGIN_LOCK_SECONDS = 5 * 60;
+
     private final UserRepository userRepository;
     private final PlayerSaveRepository playerSaveRepository;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final ConcurrentMap<String, LoginAttempt> loginAttempts = new ConcurrentHashMap<>();
+
+    private record LoginAttempt(int failedAttempts, Instant lockedUntil) {
+    }
 
     public UserService(UserRepository userRepository, PlayerSaveRepository playerSaveRepository,
                        BCryptPasswordEncoder passwordEncoder) {
@@ -41,15 +51,55 @@ public class UserService {
         if (username == null || password == null) {
             throw new IllegalArgumentException("帳號或密碼錯誤");
         }
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new IllegalArgumentException("帳號或密碼錯誤"));
+        if (isLoginLocked(username)) {
+            throw new IllegalArgumentException("帳號或密碼錯誤");
+        }
+
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null) {
+            recordLoginFailure(username);
+            throw new IllegalArgumentException("帳號或密碼錯誤");
+        }
         if (user.getPasswordHash() == null) {
+            recordLoginFailure(username);
             throw new IllegalStateException("此帳號需要重新註冊");
         }
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            recordLoginFailure(username);
             throw new IllegalArgumentException("帳號或密碼錯誤");
         }
+        loginAttempts.remove(username);
         return user;
+    }
+
+    private boolean isLoginLocked(String username) {
+        LoginAttempt attempt = loginAttempts.get(username);
+        if (attempt == null || attempt.lockedUntil() == null) {
+            return false;
+        }
+        if (Instant.now().isBefore(attempt.lockedUntil())) {
+            return true;
+        }
+        loginAttempts.remove(username, attempt);
+        return false;
+    }
+
+    private void recordLoginFailure(String username) {
+        loginAttempts.compute(username, (key, previous) -> {
+            Instant now = Instant.now();
+            if (previous != null && previous.lockedUntil() != null
+                    && now.isBefore(previous.lockedUntil())) {
+                return previous;
+            }
+
+            int failedAttempts = previous == null || previous.lockedUntil() != null
+                    ? 1
+                    : previous.failedAttempts() + 1;
+            Instant lockedUntil = failedAttempts >= MAX_LOGIN_FAILURES
+                    ? now.plusSeconds(LOGIN_LOCK_SECONDS)
+                    : null;
+            return new LoginAttempt(failedAttempts, lockedUntil);
+        });
     }
 
     public User findUserByUsername(String username) {

@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class UserServiceTest {
@@ -77,6 +79,40 @@ class UserServiceTest {
         existing.setPasswordHash(passwordEncoder.encode("safePass123"));
         when(userRepository.findByUsername("raven")).thenReturn(Optional.of(existing));
 
+        assertEquals(existing, userService.authenticate("raven", "safePass123"));
+    }
+
+    @Test
+    void locksUsernameAfterFiveFailedAttempts() {
+        User existing = new User("raven");
+        existing.setPasswordHash(passwordEncoder.encode("safePass123"));
+        when(userRepository.findByUsername("raven")).thenReturn(Optional.of(existing));
+
+        for (int attempt = 0; attempt < 5; attempt += 1) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> userService.authenticate("raven", "wrongPass123"));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.authenticate("raven", "safePass123"));
+
+        verify(userRepository, times(5)).findByUsername("raven");
+    }
+
+    @Test
+    void successfulLoginResetsFailedAttemptCount() {
+        User existing = new User("raven");
+        existing.setPasswordHash(passwordEncoder.encode("safePass123"));
+        when(userRepository.findByUsername("raven")).thenReturn(Optional.of(existing));
+
+        for (int attempt = 0; attempt < 4; attempt += 1) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> userService.authenticate("raven", "wrongPass123"));
+        }
+        assertEquals(existing, userService.authenticate("raven", "safePass123"));
+        for (int attempt = 0; attempt < 4; attempt += 1) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> userService.authenticate("raven", "wrongPass123"));
+        }
         assertEquals(existing, userService.authenticate("raven", "safePass123"));
     }
 
