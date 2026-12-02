@@ -127,6 +127,7 @@ function drawFrame() {
     drawPlacementPreview();
     drawEnemies(ctx);
     drawProjectiles(ctx);
+    drawBossHealthBar(ctx);
 }
 
 function updateTowerButtons() {
