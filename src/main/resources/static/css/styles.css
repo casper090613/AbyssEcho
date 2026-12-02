@@ -226,6 +226,13 @@ body {
     background: #142238;
     color: var(--gold-bright);
 }
+.game-control-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    white-space: nowrap;
+}
 .game-control-button:disabled {
     border-color: #303641;
     background: #11151c;
@@ -243,6 +250,12 @@ body {
     color: var(--gold-bright);
     font-weight: 700;
     text-align: right;
+}
+.game-save-status {
+    flex: 0 1 auto;
+    color: var(--muted);
+    font-size: 0.75rem;
+    white-space: nowrap;
 }
 .game-result {
     position: absolute;
@@ -283,4 +296,5 @@ body {
     .tower-button { padding: 6px 3px; font-size: 0.84rem; }
     .game-controls > .game-control-button { flex: 1 1 auto; }
     #waveStatus { flex-basis: 100px; text-align: left; }
+    .game-save-status { flex-basis: 100%; text-align: center; }
 }

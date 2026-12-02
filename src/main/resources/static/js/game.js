@@ -16,6 +16,9 @@ const goldHudItem = document.getElementById("goldHudItem");
 const killCountValue = document.getElementById("killCountValue");
 const towerButtons = Array.from(document.querySelectorAll("[data-tower-type]"));
 const nextWaveButton = document.getElementById("nextWaveButton");
+const saveButton = document.getElementById("saveButton");
+const homeButton = document.getElementById("homeButton");
+const saveStatus = document.getElementById("saveStatus");
 const waveStatus = document.getElementById("waveStatus");
 const resultPanel = document.getElementById("resultPanel");
 const resultTitle = document.getElementById("resultTitle");
@@ -43,6 +46,9 @@ const gameState = {
 let previewGridCell = null;
 let scale = 1;
 let previousFrameTime = 0;
+let gameReady = false;
+let pendingSaves = 0;
+let saveQueue = Promise.resolve();
 
 function resizeCanvas() {
     const pixelRatio = window.devicePixelRatio || 1;
@@ -145,6 +151,7 @@ function updatePhaseControls() {
     nextWaveButton.textContent = gameState.completedWave === 0
         ? "開始第 1 波"
         : `開始第 ${gameState.completedWave + 1} 波`;
+    updateSaveButton();
     updateTowerButtons();
     resizeCanvas();
 }
@@ -189,6 +196,7 @@ function completeWave() {
     gameState.gold += 20;
     showWaveStatus(`第 ${gameState.wave} 波完成，獲得 20 金幣`);
     updatePhaseControls();
+    void saveProgress();
 }
 
 function isPlaceableCell(col, row) {
@@ -263,13 +271,11 @@ function update(dt) {
     gameState.enemies = gameState.enemies.filter((enemy) => !enemy.dead);
 
     if (gameState.baseHp === 0) {
-        gameState.phase = "LOST";
-        showResult("基地陷落");
+        finishGame("LOST", "基地陷落");
         return;
     }
     if (bossDefeated) {
-        gameState.phase = "WON";
-        showResult("深淵平息");
+        finishGame("WON", "深淵平息");
         return;
     }
     if (gameState.spawnQueue.length === 0 && gameState.enemies.length === 0) {
@@ -279,11 +285,13 @@ function update(dt) {
 
 function getSaveData() {
     const gameData = {
+        version: 1,
         towers: gameState.towers.map(({ type, col, row }) => ({ type, col, row }))
     };
+    const currentWave = Math.min(WAVE_COUNT, Math.max(1, gameState.completedWave + 1));
     return {
-        currentWave: gameState.wave,
-        maxWaveReached: gameState.maxWaveReached,
+        currentWave,
+        maxWaveReached: Math.max(gameState.maxWaveReached, currentWave),
         gold: gameState.gold,
         baseHp: gameState.baseHp,
         gameData: JSON.stringify(gameData)
@@ -291,8 +299,46 @@ function getSaveData() {
 }
 
 function applySaveData(data) {
-    const parsedGameData = JSON.parse(data.gameData);
+    if (!data || typeof data !== "object") {
+        return false;
+    }
+
+    const validWave = Number.isInteger(data.currentWave)
+        && data.currentWave >= 1 && data.currentWave <= WAVE_COUNT;
+    const validMaxWave = Number.isInteger(data.maxWaveReached)
+        && data.maxWaveReached >= 1 && data.maxWaveReached <= WAVE_COUNT;
+    const validGold = Number.isInteger(data.gold) && data.gold >= 0 && data.gold <= 999999;
+    const validBaseHp = Number.isInteger(data.baseHp) && data.baseHp >= 0 && data.baseHp <= 20;
+    if (!validGold || !validBaseHp) {
+        return false;
+    }
+    if (!validWave || !validMaxWave || data.maxWaveReached < data.currentWave || data.baseHp === 0) {
+        resetToNewGame(validMaxWave ? data.maxWaveReached : 1);
+        updateLoadedGameUi();
+        return true;
+    }
+    if (typeof data.gameData !== "string" || data.gameData.length > 50000) {
+        return false;
+    }
+
+    let parsedGameData;
+    try {
+        parsedGameData = JSON.parse(data.gameData);
+    } catch {
+        return false;
+    }
+    if (!parsedGameData || typeof parsedGameData !== "object" || Array.isArray(parsedGameData)) {
+        return false;
+    }
     const savedTowers = Array.isArray(parsedGameData.towers) ? parsedGameData.towers : [];
+
+    const isDefaultSave = data.currentWave === 1 && data.gold === 100
+        && Object.keys(parsedGameData).length === 0;
+    if (isDefaultSave) {
+        resetToNewGame(data.maxWaveReached);
+        updateLoadedGameUi();
+        return true;
+    }
 
     gameState.wave = data.currentWave;
     gameState.maxWaveReached = data.maxWaveReached;
@@ -308,25 +354,38 @@ function applySaveData(data) {
     gameState.selectedTower = null;
     gameState.towers = [];
 
-    savedTowers.forEach(({ type, col, row }) => {
-        if (TOWER_TYPES[type] && isPlaceableCell(col, row) && !getTowerAt(col, row)) {
+    savedTowers.forEach((savedTower) => {
+        if (!savedTower || typeof savedTower.type !== "string"
+                || !Object.hasOwn(TOWER_TYPES, savedTower.type)
+                || !Number.isInteger(savedTower.col) || !Number.isInteger(savedTower.row)) {
+            return;
+        }
+        if (isPlaceableCell(savedTower.col, savedTower.row)
+                && !getTowerAt(savedTower.col, savedTower.row)) {
+            const { type, col, row } = savedTower;
             gameState.towers.push(new Tower(type, col, row));
         }
     });
+    updateLoadedGameUi();
+    return true;
+}
+
+function updateLoadedGameUi() {
     resultPanel.hidden = true;
     showWaveStatus("備戰");
     updatePhaseControls();
+    updateHud();
 }
 
-function restartGame() {
+function resetToNewGame(maxWaveReached = 1, phase = "PREP") {
     Object.assign(gameState, {
         wave: 1,
-        maxWaveReached: 1,
+        maxWaveReached: Math.min(WAVE_COUNT, Math.max(1, maxWaveReached)),
         completedWave: 0,
         gold: 100,
         baseHp: 20,
         killCount: 0,
-        phase: "PREP",
+        phase,
         towers: [],
         enemies: [],
         projectiles: [],
@@ -336,10 +395,81 @@ function restartGame() {
         selectedTower: null,
         goldAlertUntil: 0
     });
+}
+
+function restartGame() {
+    const maxWaveReached = gameState.maxWaveReached;
+    resetToNewGame(maxWaveReached);
     resultPanel.hidden = true;
     previewGridCell = null;
     showWaveStatus("備戰");
     updatePhaseControls();
+    updateHud();
+    void saveProgress();
+}
+
+function setSaveStatus(message) {
+    saveStatus.textContent = message;
+    resizeCanvas();
+}
+
+function updateSaveButton() {
+    saveButton.disabled = !gameReady || gameState.phase === "WAVE" || pendingSaves > 0;
+}
+
+function saveProgress({ retry = true } = {}) {
+    if (!gameReady || gameState.phase === "WAVE") {
+        return Promise.resolve({ ok: false, message: "目前無法存檔" });
+    }
+
+    const operation = saveQueue.then(async () => {
+        if (gameState.phase === "WAVE") {
+            return { ok: false, message: "目前無法存檔" };
+        }
+        pendingSaves += 1;
+        updateSaveButton();
+        setSaveStatus("存檔中…");
+        const data = getSaveData();
+        let result = await saveGame(data);
+        if (!result.ok) {
+            setSaveStatus("存檔失敗，請稍後再試");
+            if (retry) {
+                await new Promise((resolve) => window.setTimeout(resolve, 3000));
+                if (gameState.phase !== "WAVE") {
+                    setSaveStatus("存檔中…");
+                    result = await saveGame(data);
+                }
+            }
+        }
+
+        if (result.ok) {
+            setSaveStatus(`已存檔 ${new Date().toLocaleTimeString("zh-TW", { hour12: false })}`);
+        } else {
+            setSaveStatus("存檔失敗，請稍後再試");
+        }
+        pendingSaves -= 1;
+        updateSaveButton();
+        return result;
+    }).catch(() => {
+        pendingSaves = Math.max(0, pendingSaves - 1);
+        updateSaveButton();
+        setSaveStatus("存檔失敗，請稍後再試");
+        return { ok: false, message: "存檔失敗，請稍後再試" };
+    });
+    saveQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+}
+
+function finishGame(phase, title) {
+    gameState.phase = phase;
+    if (phase === "WON") {
+        gameState.maxWaveReached = WAVE_COUNT;
+    }
+    showResult(title);
+    resetToNewGame(gameState.maxWaveReached, phase);
+    updateHud();
+    updatePhaseControls();
+    void saveProgress();
 }
 
 function gameLoop(timestamp) {
@@ -358,15 +488,61 @@ towerButtons.forEach((button) => {
     });
 });
 nextWaveButton.addEventListener("click", startNextWave);
+saveButton.addEventListener("click", () => {
+    void saveProgress();
+});
+homeButton.addEventListener("click", async (event) => {
+    event.preventDefault();
+    if (gameState.phase === "WAVE") {
+        if (window.confirm("本波進行中，離開將回到上次存檔，確定離開？")) {
+            window.location.assign("/home");
+        }
+        return;
+    }
+
+    if (gameState.phase === "PREP") {
+        let timeoutId;
+        await Promise.race([
+            saveProgress({ retry: false }),
+            new Promise((resolve) => {
+                timeoutId = window.setTimeout(resolve, 2000);
+            })
+        ]);
+        window.clearTimeout(timeoutId);
+    }
+    window.location.assign("/home");
+});
 restartButton.addEventListener("click", restartGame);
 window.addEventListener("resize", resizeCanvas);
+window.addEventListener("pagehide", () => {
+    if (gameReady && gameState.phase === "PREP") {
+        void saveGame(getSaveData(), { keepalive: true });
+    }
+});
 canvas.addEventListener("pointermove", handlePointerMove);
 canvas.addEventListener("pointerleave", handlePointerLeave);
 canvas.addEventListener("pointerdown", handlePointerDown);
-window.addEventListener("load", () => {
+window.addEventListener("load", async () => {
     resizeCanvas();
     updatePhaseControls();
-    showWaveStatus("備戰");
+    showWaveStatus("讀取存檔中…");
     updateHud();
+    const result = await loadSave();
+    if (!result.ok && result.status === 401) {
+        return;
+    }
+    if (result.ok) {
+        if (!applySaveData(result.data)) {
+            resetToNewGame();
+            updateLoadedGameUi();
+            showWaveStatus("存檔讀取失敗，以新遊戲開始");
+        }
+    } else {
+        resetToNewGame();
+        updateLoadedGameUi();
+        showWaveStatus("存檔讀取失敗，以新遊戲開始");
+    }
+    gameReady = true;
+    updateSaveButton();
     requestAnimationFrame(gameLoop);
 }, { once: true });
