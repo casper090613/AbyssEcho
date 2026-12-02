@@ -29,7 +29,11 @@ const mapPath = [
 
 const pathCellKeys = new Set(mapPath.map(({ x, y }) => `${x},${y}`));
 
-function drawMap(ctx) {
+let mapCache = null;
+let lowQualityMapCache = null;
+let mapLowQuality = false;
+
+function drawStaticMap(ctx, includeVignette = true) {
     ctx.fillStyle = "#080c13";
     ctx.fillRect(0, 0, MAP_COLUMNS * MAP_CELL_SIZE, MAP_ROWS * MAP_CELL_SIZE);
 
@@ -47,6 +51,27 @@ function drawMap(ctx) {
                 MAP_CELL_SIZE - 1,
                 MAP_CELL_SIZE - 1
             );
+            if (isPath) {
+                ctx.strokeStyle = "rgba(201,169,97,0.22)";
+                ctx.lineWidth = 1;
+                ctx.strokeRect(
+                    x * MAP_CELL_SIZE + 4.5,
+                    y * MAP_CELL_SIZE + 4.5,
+                    MAP_CELL_SIZE - 9,
+                    MAP_CELL_SIZE - 9
+                );
+                ctx.fillStyle = "rgba(176,190,204,0.12)";
+                for (let textureY = 16; textureY < MAP_CELL_SIZE; textureY += 24) {
+                    for (let textureX = 16; textureX < MAP_CELL_SIZE; textureX += 24) {
+                        ctx.fillRect(
+                            x * MAP_CELL_SIZE + textureX,
+                            y * MAP_CELL_SIZE + textureY,
+                            1,
+                            1
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -60,6 +85,97 @@ function drawMap(ctx) {
     ctx.lineWidth = 2;
     ctx.strokeRect(start.x * MAP_CELL_SIZE + 3.5, start.y * MAP_CELL_SIZE + 3.5, MAP_CELL_SIZE - 7, MAP_CELL_SIZE - 7);
     ctx.strokeRect(end.x * MAP_CELL_SIZE + 3.5, end.y * MAP_CELL_SIZE + 3.5, MAP_CELL_SIZE - 7, MAP_CELL_SIZE - 7);
+
+    if (includeVignette) {
+        const vignette = ctx.createRadialGradient(
+            MAP_COLUMNS * MAP_CELL_SIZE / 2,
+            MAP_ROWS * MAP_CELL_SIZE / 2,
+            110,
+            MAP_COLUMNS * MAP_CELL_SIZE / 2,
+            MAP_ROWS * MAP_CELL_SIZE / 2,
+            550
+        );
+        vignette.addColorStop(0, "rgba(0,0,0,0)");
+        vignette.addColorStop(1, "rgba(0,0,0,0.58)");
+        ctx.fillStyle = vignette;
+        ctx.fillRect(0, 0, MAP_COLUMNS * MAP_CELL_SIZE, MAP_ROWS * MAP_CELL_SIZE);
+    }
+}
+
+function drawMapGlow(ctx, x, y, color, intensity) {
+    try {
+        ctx.save();
+        ctx.globalAlpha = intensity;
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 28;
+        ctx.beginPath();
+        ctx.arc(x, y, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    } catch (error) {
+        console.error("地圖光暈繪製失敗", error);
+    }
+}
+
+function ensureMapCache(ctx, reducedEffects) {
+    const cachedMap = reducedEffects ? lowQualityMapCache : mapCache;
+    if (cachedMap) {
+        return cachedMap;
+    }
+
+    try {
+        const cacheCanvas = document.createElement("canvas");
+        cacheCanvas.width = MAP_COLUMNS * MAP_CELL_SIZE;
+        cacheCanvas.height = MAP_ROWS * MAP_CELL_SIZE;
+        const cacheContext = cacheCanvas.getContext("2d");
+        if (!cacheContext) {
+            return null;
+        }
+        drawStaticMap(cacheContext, !reducedEffects);
+        if (reducedEffects) {
+            lowQualityMapCache = cacheCanvas;
+        } else {
+            mapCache = cacheCanvas;
+        }
+        return cacheCanvas;
+    } catch (error) {
+        console.error("建立地圖快取失敗，改為即時繪製", error);
+        return null;
+    }
+}
+
+function setMapLowQuality(value) {
+    mapLowQuality = Boolean(value);
+}
+
+function drawMap(ctx, timestamp = performance.now()) {
+    const cache = ensureMapCache(ctx, mapLowQuality);
+    if (cache) {
+        ctx.drawImage(cache, 0, 0);
+    } else {
+        drawStaticMap(ctx, !mapLowQuality);
+    }
+
+    if (!mapLowQuality) {
+        const start = mapPath[0];
+        const end = mapPath[mapPath.length - 1];
+        const pulse = 0.55 + Math.sin(timestamp * 0.0014) * 0.18;
+        drawMapGlow(
+            ctx,
+            start.x * MAP_CELL_SIZE + MAP_CELL_SIZE / 2,
+            start.y * MAP_CELL_SIZE + MAP_CELL_SIZE / 2,
+            "#496f9d",
+            0.34
+        );
+        drawMapGlow(
+            ctx,
+            end.x * MAP_CELL_SIZE + MAP_CELL_SIZE / 2,
+            end.y * MAP_CELL_SIZE + MAP_CELL_SIZE / 2,
+            "#a33b37",
+            pulse
+        );
+    }
 }
 
 function pathToPixels() {

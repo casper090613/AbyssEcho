@@ -50,6 +50,11 @@ let previousFrameTime = 0;
 let gameReady = false;
 let pendingSaves = 0;
 let saveQueue = Promise.resolve();
+const frameDurations = new Float32Array(60);
+let frameDurationIndex = 0;
+let frameDurationCount = 0;
+let frameDurationTotal = 0;
+let lowQualityMode = false;
 
 function resizeCanvas() {
     const pixelRatio = window.devicePixelRatio || 1;
@@ -145,12 +150,29 @@ function drawPlacementPreview() {
 
 function drawFrame() {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    drawMap(ctx);
+    drawMap(ctx, performance.now());
     drawTowers(ctx);
     drawPlacementPreview();
     drawEnemies(ctx);
     drawProjectiles(ctx);
     drawBossHealthBar(ctx);
+    drawEffectsSafely(ctx);
+}
+
+function drawEffectsSafely(context) {
+    try {
+        Effects.draw(context);
+    } catch (error) {
+        console.error("粒子特效繪製失敗", error);
+    }
+}
+
+function updateEffectsSafely(dt) {
+    try {
+        Effects.update(dt);
+    } catch (error) {
+        console.error("粒子特效更新失敗", error);
+    }
 }
 
 function updateTowerButtons() {
@@ -271,6 +293,10 @@ function handlePointerDown(event) {
     gameState.gold -= definition.cost;
     placeTower(gameState.selectedTowerType, col, row);
     AudioFx.play("place");
+    safelyRunEffect(() => Effects.spawnPlace(
+        col * MAP_CELL_SIZE + MAP_CELL_SIZE / 2,
+        row * MAP_CELL_SIZE + MAP_CELL_SIZE / 2
+    ));
     updateTowerButtons();
 }
 
@@ -306,6 +332,25 @@ function update(dt) {
     }
     if (gameState.spawnQueue.length === 0 && gameState.enemies.length === 0) {
         completeWave();
+    }
+}
+
+function monitorFrameQuality(frameDuration) {
+    if (frameDurationCount === frameDurations.length) {
+        frameDurationTotal -= frameDurations[frameDurationIndex];
+    } else {
+        frameDurationCount += 1;
+    }
+
+    frameDurations[frameDurationIndex] = frameDuration;
+    frameDurationTotal += frameDuration;
+    frameDurationIndex = (frameDurationIndex + 1) % frameDurations.length;
+
+    if (!lowQualityMode && frameDurationCount === frameDurations.length
+            && frameDurationTotal / frameDurationCount > 28) {
+        lowQualityMode = true;
+        safelyRunEffect(() => Effects.setLowQuality(true));
+        safelyRunEffect(() => setMapLowQuality(true));
     }
 }
 
@@ -501,11 +546,16 @@ function finishGame(phase, title) {
 
 function gameLoop(timestamp) {
     const dt = previousFrameTime === 0 ? 0 : (timestamp - previousFrameTime) / 1000;
+    const frameDuration = previousFrameTime === 0 ? 0 : timestamp - previousFrameTime;
     previousFrameTime = timestamp;
+    requestAnimationFrame(gameLoop);
+    if (frameDuration > 0) {
+        monitorFrameQuality(frameDuration);
+    }
     update(dt);
+    updateEffectsSafely(dt);
     updateHud();
     drawFrame();
-    requestAnimationFrame(gameLoop);
 }
 
 towerButtons.forEach((button) => {

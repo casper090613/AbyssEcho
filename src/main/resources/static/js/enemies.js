@@ -118,9 +118,12 @@ class Enemy {
         this.dead = false;
         this.slowTimer = 0;
         this.slowMultiplier = 1;
+        this.hitTimer = 0;
+        this.heading = 0;
     }
 
     update(dt) {
+        this.hitTimer = Math.max(0, this.hitTimer - dt);
         const slowMultiplier = this.slowMultiplier;
         const slowedTime = Math.min(this.slowTimer, dt);
         const normalTime = dt - slowedTime;
@@ -134,6 +137,7 @@ class Enemy {
             const next = enemyPath[this.pathIndex + 1];
             const dx = next.x - this.x;
             const dy = next.y - this.y;
+            this.heading = Math.atan2(dy, dx);
             const segmentDistance = Math.hypot(dx, dy);
 
             if (distance >= segmentDistance) {
@@ -164,21 +168,145 @@ class Enemy {
         if (this.dead || this.reachedEnd) {
             return;
         }
+        this.hitTimer = 0.08;
         this.hp -= amount;
         if (this.hp <= 0) {
             this.dead = true;
             AudioFx.play("kill");
+            safelyRunEffect(() => Effects.spawnDeath(this.x, this.y, this.color));
         }
     }
 
     draw(ctx) {
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        ctx.fillStyle = this.color;
-        ctx.fill();
-        ctx.lineWidth = this.type === "boss" ? 3 : 2;
-        ctx.strokeStyle = this.type === "boss" ? "#a35a53" : "#d68b72";
-        ctx.stroke();
+        if (this.type === "runner") {
+            if (!Effects.isLowQuality()) {
+                ctx.save();
+                ctx.globalAlpha = 0.2;
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = this.radius * 1.1;
+                ctx.beginPath();
+                ctx.moveTo(
+                    this.x - Math.cos(this.heading) * this.radius * 2.8,
+                    this.y - Math.sin(this.heading) * this.radius * 2.8
+                );
+                ctx.lineTo(this.x, this.y);
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.heading);
+            ctx.scale(1.45, 0.82);
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#d68b72";
+            ctx.stroke();
+            ctx.restore();
+            ctx.beginPath();
+            ctx.arc(
+                this.x + Math.cos(this.heading) * this.radius * 0.45,
+                this.y + Math.sin(this.heading) * this.radius * 0.45,
+                2,
+                0,
+                Math.PI * 2
+            );
+            ctx.fillStyle = "#f0d7b6";
+            ctx.fill();
+        } else if (this.type === "heavy") {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(Math.PI / 8);
+            ctx.beginPath();
+            for (let point = 0; point < 8; point += 1) {
+                const angle = (Math.PI * 2 * point) / 8;
+                const pointX = Math.cos(angle) * this.radius;
+                const pointY = Math.sin(angle) * this.radius;
+                if (point === 0) {
+                    ctx.moveTo(pointX, pointY);
+                } else {
+                    ctx.lineTo(pointX, pointY);
+                }
+            }
+            ctx.closePath();
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = "#29242a";
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-this.radius * 0.55, 0);
+            ctx.lineTo(this.radius * 0.55, 0);
+            ctx.moveTo(0, -this.radius * 0.55);
+            ctx.lineTo(0, this.radius * 0.55);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = "#b08b69";
+            ctx.stroke();
+            ctx.restore();
+        } else {
+            const isBoss = this.type === "boss";
+            if (isBoss) {
+                const pulse = 0.55 + Math.sin(performance.now() * 0.004) * 0.2;
+                ctx.save();
+                ctx.globalAlpha = pulse;
+                ctx.strokeStyle = "#a33b37";
+                ctx.lineWidth = 3;
+                ctx.shadowColor = "#b3292c";
+                ctx.shadowBlur = 18;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            ctx.lineWidth = isBoss ? 3 : 2;
+            ctx.strokeStyle = isBoss ? "#a35a53" : "#d68b72";
+            ctx.stroke();
+            if (!isBoss) {
+                ctx.fillStyle = "#f0d7b6";
+                ctx.beginPath();
+                ctx.arc(this.x - this.radius * 0.3, this.y - this.radius * 0.12, 1.8, 0, Math.PI * 2);
+                ctx.arc(this.x + this.radius * 0.3, this.y - this.radius * 0.12, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = "#cb7263";
+                ctx.beginPath();
+                ctx.moveTo(this.x - this.radius * 0.72, this.y - this.radius * 0.55);
+                ctx.lineTo(this.x - this.radius * 0.35, this.y - this.radius * 1.2);
+                ctx.lineTo(this.x - this.radius * 0.16, this.y - this.radius * 0.5);
+                ctx.moveTo(this.x + this.radius * 0.72, this.y - this.radius * 0.55);
+                ctx.lineTo(this.x + this.radius * 0.35, this.y - this.radius * 1.2);
+                ctx.lineTo(this.x + this.radius * 0.16, this.y - this.radius * 0.5);
+                ctx.fill();
+            }
+        }
+
+        if (this.hitTimer > 0) {
+            ctx.save();
+            ctx.globalAlpha = this.hitTimer / 0.08;
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        if (this.slowTimer > 0 && this.slowMultiplier < 1) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(151, 218, 237, 0.78)";
+            ctx.lineWidth = 2;
+            ctx.shadowColor = "#87d4ec";
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + 4, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
 
         drawEnemyHealthBar(ctx, this);
         if (this.slowTimer > 0 && this.slowMultiplier < 1) {
