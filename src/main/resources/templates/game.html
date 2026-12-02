@@ -39,6 +39,8 @@
         </div>
         <button id="nextWaveButton" class="game-control-button" type="button">開始第 1 波</button>
         <button id="saveButton" class="game-control-button" type="button" disabled>存檔</button>
+        <button id="audioToggleButton" class="game-control-button" type="button"
+                aria-label="靜音" aria-pressed="false">🔊</button>
         <a id="homeButton" class="game-control-button game-control-link" href="/home">回主頁</a>
         <a class="game-control-button game-control-link" href="/logout">登出</a>
         <p id="waveStatus" aria-live="polite">備戰</p>
@@ -49,6 +51,7 @@
 <script th:src="@{/js/enemies.js}"></script>
 <script th:src="@{/js/towers.js}"></script>
 <script th:src="@{/js/api.js}"></script>
+<script th:src="@{/js/audio.js}"></script>
 <script th:src="@{/js/game.js}"></script>
 </body>
 </html>

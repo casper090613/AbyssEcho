@@ -17,6 +17,7 @@ const killCountValue = document.getElementById("killCountValue");
 const towerButtons = Array.from(document.querySelectorAll("[data-tower-type]"));
 const nextWaveButton = document.getElementById("nextWaveButton");
 const saveButton = document.getElementById("saveButton");
+const audioToggleButton = document.getElementById("audioToggleButton");
 const homeButton = document.getElementById("homeButton");
 const saveStatus = document.getElementById("saveStatus");
 const waveStatus = document.getElementById("waveStatus");
@@ -93,6 +94,28 @@ function resizeCanvas() {
     canvas.width = Math.round(cssW * pixelRatio);
     canvas.height = Math.round(cssH * pixelRatio);
     scale = canvas.width / LOGICAL_WIDTH;
+}
+
+function updateAudioToggleButton() {
+    if (!audioToggleButton || !window.AudioFx
+            || typeof window.AudioFx.isMuted !== "function") {
+        return;
+    }
+
+    const muted = window.AudioFx.isMuted();
+    audioToggleButton.textContent = muted ? "🔇" : "🔊";
+    audioToggleButton.setAttribute("aria-label", muted ? "取消靜音" : "靜音");
+    audioToggleButton.setAttribute("aria-pressed", String(muted));
+    audioToggleButton.title = muted ? "取消靜音" : "靜音";
+}
+
+function runInitializationStep(name, action) {
+    try {
+        return action();
+    } catch (error) {
+        console.error(`遊戲初始化步驟「${name}」失敗`, error);
+        return undefined;
+    }
 }
 
 function updateHud() {
@@ -195,6 +218,7 @@ function completeWave() {
     gameState.completedWave = gameState.wave;
     gameState.phase = "PREP";
     gameState.gold += 20;
+    AudioFx.play("wave");
     showWaveStatus(`第 ${gameState.wave} 波完成，獲得 20 金幣`);
     updatePhaseControls();
     void saveProgress();
@@ -246,6 +270,7 @@ function handlePointerDown(event) {
 
     gameState.gold -= definition.cost;
     placeTower(gameState.selectedTowerType, col, row);
+    AudioFx.play("place");
     updateTowerButtons();
 }
 
@@ -463,6 +488,7 @@ function saveProgress({ retry = true } = {}) {
 
 function finishGame(phase, title) {
     gameState.phase = phase;
+    AudioFx.play(phase === "WON" ? "win" : "lose");
     if (phase === "WON") {
         gameState.maxWaveReached = WAVE_COUNT;
     }
@@ -492,6 +518,20 @@ nextWaveButton.addEventListener("click", startNextWave);
 saveButton.addEventListener("click", () => {
     void saveProgress();
 });
+if (audioToggleButton) {
+    audioToggleButton.addEventListener("click", () => {
+        try {
+            const audioFx = window.AudioFx;
+            if (!audioFx) {
+                return;
+            }
+            audioFx.setMuted(!audioFx.isMuted());
+            updateAudioToggleButton();
+        } catch (error) {
+            console.error("切換靜音狀態失敗", error);
+        }
+    });
+}
 homeButton.addEventListener("click", async (event) => {
     event.preventDefault();
     if (gameState.phase === "WAVE") {
@@ -524,26 +564,34 @@ canvas.addEventListener("pointermove", handlePointerMove);
 canvas.addEventListener("pointerleave", handlePointerLeave);
 canvas.addEventListener("pointerdown", handlePointerDown);
 window.addEventListener("load", async () => {
-    resizeCanvas();
-    updatePhaseControls();
-    showWaveStatus("讀取存檔中…");
-    updateHud();
-    const result = await loadSave();
-    if (!result.ok && result.status === 401) {
+    runInitializationStep("畫布縮放", resizeCanvas);
+    runInitializationStep("遊戲控制", updatePhaseControls);
+    runInitializationStep("音效按鈕", updateAudioToggleButton);
+    runInitializationStep("載入提示", () => showWaveStatus("讀取存檔中…"));
+    runInitializationStep("HUD", updateHud);
+
+    let result;
+    try {
+        result = await loadSave();
+    } catch (error) {
+        console.error("讀取存檔時發生錯誤", error);
+    }
+    if (result && !result.ok && result.status === 401) {
         return;
     }
-    if (result.ok) {
-        if (!applySaveData(result.data)) {
-            resetToNewGame();
-            updateLoadedGameUi();
-            showWaveStatus("存檔讀取失敗，以新遊戲開始");
+    if (result && result.ok) {
+        const applied = runInitializationStep("還原存檔", () => applySaveData(result.data));
+        if (!applied) {
+            runInitializationStep("建立新遊戲", resetToNewGame);
+            runInitializationStep("更新新遊戲畫面", updateLoadedGameUi);
+            runInitializationStep("顯示讀檔錯誤", () => showWaveStatus("存檔讀取失敗，以新遊戲開始"));
         }
     } else {
-        resetToNewGame();
-        updateLoadedGameUi();
-        showWaveStatus("存檔讀取失敗，以新遊戲開始");
+        runInitializationStep("建立新遊戲", resetToNewGame);
+        runInitializationStep("更新新遊戲畫面", updateLoadedGameUi);
+        runInitializationStep("顯示讀檔錯誤", () => showWaveStatus("存檔讀取失敗，以新遊戲開始"));
     }
     gameReady = true;
-    updateSaveButton();
-    requestAnimationFrame(gameLoop);
+    runInitializationStep("存檔按鈕", updateSaveButton);
+    runInitializationStep("主迴圈", () => requestAnimationFrame(gameLoop));
 }, { once: true });

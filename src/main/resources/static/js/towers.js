@@ -92,20 +92,19 @@ class Projectile {
         const hitX = this.target.x;
         const hitY = this.target.y;
         if (this.definition.attack === "splash") {
+            AudioFx.play("boom");
             enemies.forEach((enemy) => {
                 if (!enemy.dead && !enemy.reachedEnd
                         && Math.hypot(enemy.x - hitX, enemy.y - hitY) <= this.definition.splashRadius) {
-                    enemy.hp -= this.definition.damage;
-                    if (enemy.hp <= 0) {
-                        enemy.dead = true;
-                    }
+                    enemy.takeDamage(this.definition.damage);
                 }
             });
         } else {
-            this.target.hp -= this.definition.damage;
-            if (this.target.hp <= 0) {
-                this.target.dead = true;
-            } else if (this.definition.attack === "frost") {
+            if (this.definition.attack === "frost") {
+                AudioFx.play("frost");
+            }
+            this.target.takeDamage(this.definition.damage);
+            if (!this.target.dead && this.definition.attack === "frost") {
                 this.target.applySlow(1 - this.definition.slowFactor, this.definition.slowDuration);
             }
         }
@@ -152,6 +151,9 @@ function updateTowers(dt) {
 
         if (target) {
             gameState.projectiles.push(new Projectile(tower, target));
+            if (tower.definition.attack === "single") {
+                AudioFx.play("shoot");
+            }
             tower.cooldownTimer = tower.definition.cooldown;
         }
     }

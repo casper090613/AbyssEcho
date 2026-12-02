@@ -160,6 +160,17 @@ class Enemy {
         this.slowTimer = duration;
     }
 
+    takeDamage(amount) {
+        if (this.dead || this.reachedEnd) {
+            return;
+        }
+        this.hp -= amount;
+        if (this.hp <= 0) {
+            this.dead = true;
+            AudioFx.play("kill");
+        }
+    }
+
     draw(ctx) {
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);

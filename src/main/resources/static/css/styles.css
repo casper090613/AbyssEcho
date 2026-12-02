@@ -226,6 +226,11 @@ body {
     background: #142238;
     color: var(--gold-bright);
 }
+#audioToggleButton {
+    min-width: 48px;
+    padding-right: 10px;
+    padding-left: 10px;
+}
 .game-control-link {
     display: inline-flex;
     align-items: center;
