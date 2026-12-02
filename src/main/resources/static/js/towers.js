@@ -1,29 +1,56 @@
-const TOWER_COST = 50;
-const TOWER_RANGE = 140;
-const TOWER_DAMAGE = 8;
-const TOWER_COOLDOWN = 0.6;
+const TOWER_TYPES = {
+    shadow: {
+        name: "暗影箭塔",
+        cost: 50,
+        range: 140,
+        damage: 8,
+        cooldown: 0.6,
+        shape: "triangle",
+        attack: "single",
+        color: "#977735"
+    },
+    abyss: {
+        name: "深淵爆裂塔",
+        cost: 90,
+        range: 120,
+        damage: 14,
+        cooldown: 1.6,
+        shape: "square",
+        attack: "splash",
+        splashRadius: 50,
+        color: "#704b75"
+    },
+    frost: {
+        name: "寒霜塔",
+        cost: 70,
+        range: 130,
+        damage: 3,
+        cooldown: 1.0,
+        shape: "circle",
+        attack: "frost",
+        slowFactor: 0.4,
+        slowDuration: 2,
+        color: "#7896a3"
+    }
+};
+
 const PROJECTILE_SPEED = 400;
 
-const towers = [];
-let projectiles = [];
-let selectedTower = null;
-
 class Tower {
-    constructor(gridX, gridY, options = {}) {
-        this.gridX = gridX;
-        this.gridY = gridY;
-        this.x = gridX * MAP_CELL_SIZE + MAP_CELL_SIZE / 2;
-        this.y = gridY * MAP_CELL_SIZE + MAP_CELL_SIZE / 2;
-        this.range = options.range ?? TOWER_RANGE;
-        this.damage = options.damage ?? TOWER_DAMAGE;
-        this.cooldown = options.cooldown ?? TOWER_COOLDOWN;
+    constructor(type, col, row) {
+        this.type = type;
+        this.col = col;
+        this.row = row;
+        this.x = col * MAP_CELL_SIZE + MAP_CELL_SIZE / 2;
+        this.y = row * MAP_CELL_SIZE + MAP_CELL_SIZE / 2;
+        this.definition = TOWER_TYPES[type];
         this.cooldownTimer = 0;
     }
 
     draw(ctx, selected = false, alpha = 1) {
         if (selected) {
             ctx.beginPath();
-            ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+            ctx.arc(this.x, this.y, this.definition.range, 0, Math.PI * 2);
             ctx.fillStyle = `rgba(205, 190, 145, ${0.12 * alpha})`;
             ctx.fill();
             ctx.strokeStyle = `rgba(205, 190, 145, ${0.48 * alpha})`;
@@ -32,12 +59,20 @@ class Tower {
         }
 
         ctx.beginPath();
-        ctx.moveTo(this.x, this.y - 22);
-        ctx.lineTo(this.x + 19, this.y + 16);
-        ctx.lineTo(this.x - 19, this.y + 16);
-        ctx.closePath();
-        ctx.fillStyle = `rgba(151, 119, 53, ${alpha})`;
+        if (this.definition.shape === "triangle") {
+            ctx.moveTo(this.x, this.y - 22);
+            ctx.lineTo(this.x + 19, this.y + 16);
+            ctx.lineTo(this.x - 19, this.y + 16);
+            ctx.closePath();
+        } else if (this.definition.shape === "square") {
+            ctx.rect(this.x - 16, this.y - 16, 32, 32);
+        } else {
+            ctx.arc(this.x, this.y, 17, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = this.definition.color;
+        ctx.globalAlpha = alpha;
         ctx.fill();
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = `rgba(220, 188, 112, ${alpha})`;
         ctx.lineWidth = 2;
         ctx.stroke();
@@ -49,95 +84,111 @@ class Projectile {
         this.x = tower.x;
         this.y = tower.y;
         this.target = target;
-        this.damage = tower.damage;
+        this.definition = tower.definition;
         this.speed = PROJECTILE_SPEED;
     }
 
-    update(dt) {
+    hit(enemies) {
+        const hitX = this.target.x;
+        const hitY = this.target.y;
+        if (this.definition.attack === "splash") {
+            enemies.forEach((enemy) => {
+                if (!enemy.dead && !enemy.reachedEnd
+                        && Math.hypot(enemy.x - hitX, enemy.y - hitY) <= this.definition.splashRadius) {
+                    enemy.hp -= this.definition.damage;
+                    if (enemy.hp <= 0) {
+                        enemy.dead = true;
+                    }
+                }
+            });
+        } else {
+            this.target.hp -= this.definition.damage;
+            if (this.target.hp <= 0) {
+                this.target.dead = true;
+            } else if (this.definition.attack === "frost") {
+                this.target.applySlow(1 - this.definition.slowFactor, this.definition.slowDuration);
+            }
+        }
+    }
+
+    update(dt, enemies) {
         if (this.target.dead || this.target.reachedEnd) {
-            return "expired";
+            return false;
         }
 
         const dx = this.target.x - this.x;
         const dy = this.target.y - this.y;
         const distance = Math.hypot(dx, dy);
         const travelDistance = this.speed * dt;
-
         if (distance <= travelDistance || distance === 0) {
-            this.target.hp -= this.damage;
-            if (this.target.hp <= 0) {
-                this.target.dead = true;
-                return "killed";
-            }
-            return "hit";
+            this.hit(enemies);
+            return false;
         }
 
         this.x += (dx / distance) * travelDistance;
         this.y += (dy / distance) * travelDistance;
-        return "active";
+        return true;
     }
 
     draw(ctx) {
         ctx.beginPath();
         ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
-        ctx.fillStyle = "#e6c988";
+        ctx.fillStyle = this.definition.color;
         ctx.fill();
     }
 }
 
-function updateTowers(dt, currentEnemies) {
-    for (const tower of towers) {
+function updateTowers(dt) {
+    for (const tower of gameState.towers) {
         tower.cooldownTimer = Math.max(0, tower.cooldownTimer - dt);
         if (tower.cooldownTimer > 0) {
             continue;
         }
 
-        const target = currentEnemies
+        const target = gameState.enemies
             .filter((enemy) => !enemy.dead && !enemy.reachedEnd
-                && Math.hypot(enemy.x - tower.x, enemy.y - tower.y) <= tower.range)
+                && Math.hypot(enemy.x - tower.x, enemy.y - tower.y) <= tower.definition.range)
             .sort((a, b) => b.distanceTraveled - a.distanceTraveled)[0];
 
         if (target) {
-            projectiles.push(new Projectile(tower, target));
-            tower.cooldownTimer = tower.cooldown;
+            gameState.projectiles.push(new Projectile(tower, target));
+            tower.cooldownTimer = tower.definition.cooldown;
         }
     }
 
-    let killedCount = 0;
-    projectiles = projectiles.filter((projectile) => {
-        const result = projectile.update(dt);
-        if (result === "killed") {
-            killedCount += 1;
-        }
-        return result === "active";
-    });
-    return killedCount;
+    const aliveBefore = gameState.enemies.filter((enemy) => !enemy.dead).length;
+    gameState.projectiles = gameState.projectiles.filter(
+        (projectile) => projectile.update(dt, gameState.enemies)
+    );
+    const aliveAfter = gameState.enemies.filter((enemy) => !enemy.dead).length;
+    return aliveBefore - aliveAfter;
 }
 
 function drawTowers(ctx) {
-    towers.forEach((tower) => tower.draw(ctx, tower === selectedTower));
+    gameState.towers.forEach((tower) => {
+        tower.draw(ctx, tower === gameState.selectedTower);
+    });
 }
 
 function drawProjectiles(ctx) {
-    projectiles.forEach((projectile) => projectile.draw(ctx));
+    gameState.projectiles.forEach((projectile) => projectile.draw(ctx));
 }
 
-function drawTowerPreview(ctx, gridX, gridY, affordable) {
-    const preview = new Tower(gridX, gridY);
-    preview.draw(ctx, true, affordable ? 0.4 : 0.2);
+function drawTowerPreview(ctx, type, col, row, affordable) {
+    new Tower(type, col, row).draw(ctx, true, affordable ? 0.4 : 0.2);
 }
 
-function getTowerAt(gridX, gridY) {
-    return towers.find((tower) => tower.gridX === gridX && tower.gridY === gridY);
+function getTowerAt(col, row) {
+    return gameState.towers.find((tower) => tower.col === col && tower.row === row);
 }
 
-function placeTower(gridX, gridY) {
-    const tower = new Tower(gridX, gridY);
-    towers.push(tower);
-    selectedTower = tower;
+function placeTower(type, col, row) {
+    const tower = new Tower(type, col, row);
+    gameState.towers.push(tower);
+    gameState.selectedTower = tower;
     return tower;
 }
 
 function selectTower(tower) {
-    selectedTower = tower;
+    gameState.selectedTower = tower;
 }

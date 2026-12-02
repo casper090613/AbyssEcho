@@ -7,11 +7,39 @@
     <link rel="stylesheet" th:href="@{/css/styles.css}" />
 </head>
 <body class="dark-bg text-white game-page">
-<div class="container game-container py-4">
-    <h1 class="game-title text-center mb-4">深淵回響</h1>
-    <main class="game-board mx-auto">
+<div class="container game-container">
+    <header id="gameHeader" class="game-header">
+        <h1 class="game-title">深淵回響</h1>
+    </header>
+    <section id="gameHud" class="game-hud" aria-label="遊戲狀態">
+        <div class="game-hud-item"><span>基地血量</span><strong id="baseHpValue">20</strong></div>
+        <div class="game-hud-item"><span>波數</span><strong id="waveValue">1/15</strong></div>
+        <div id="goldHudItem" class="game-hud-item"><span>金幣</span><strong id="goldValue">100</strong></div>
+        <div class="game-hud-item"><span>擊殺數</span><strong id="killCountValue">0</strong></div>
+    </section>
+    <main id="gameBoard" class="game-board">
         <canvas id="gameCanvas" aria-label="塔防地圖與敵人路徑"></canvas>
+        <section id="resultPanel" class="game-result" aria-live="assertive" hidden>
+            <h2 id="resultTitle"></h2>
+            <p id="resultStats"></p>
+            <button id="restartButton" class="game-control-button" type="button">重新開始</button>
+        </section>
     </main>
+    <section id="gameControls" class="game-controls" aria-label="遊戲控制">
+        <div class="tower-selectors">
+            <button class="tower-button selected" data-tower-type="shadow" type="button" aria-pressed="true">
+                暗影箭塔 <span>50 金幣</span>
+            </button>
+            <button class="tower-button" data-tower-type="abyss" type="button" aria-pressed="false">
+                深淵爆裂塔 <span>90 金幣</span>
+            </button>
+            <button class="tower-button" data-tower-type="frost" type="button" aria-pressed="false">
+                寒霜塔 <span>70 金幣</span>
+            </button>
+        </div>
+        <button id="nextWaveButton" class="game-control-button" type="button">開始第 1 波</button>
+        <p id="waveStatus" aria-live="polite">備戰</p>
+    </section>
 </div>
 <script th:src="@{/js/map.js}"></script>
 <script th:src="@{/js/enemies.js}"></script>
