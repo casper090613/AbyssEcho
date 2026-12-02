@@ -35,3 +35,7 @@ HTML／CSS／JavaScript（Canvas）、Maven
 
 - `GET /api/save`：讀取登入使用者的存檔。
 - `POST /api/save`：寫入登入使用者的存檔，請以 `application/json` 傳送。
+
+## 遊玩示範
+
+連結<https://youtu.be/CrgncuP3zx8?si=bqm74Msib3HOekgN>
