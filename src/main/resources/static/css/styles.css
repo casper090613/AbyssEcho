@@ -85,7 +85,7 @@ body {
     margin-bottom: 12px !important;
 }
 .game-board {
-    width: min(100%, calc((100dvh - 100px) * 1.5));
+    width: 100%;
     max-width: none;
     flex: 0 0 auto;
     border: 1px solid rgba(201,169,97,0.55);
@@ -94,15 +94,7 @@ body {
 }
 #gameCanvas {
     display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 3 / 2;
-    background: #070a10;
-}
-.game-page {
-    height: 100vh;
-    height: 100dvh;
-    overflow: hidden;
+    margin: 0 auto;
 }
 .game-container {
     box-sizing: border-box;
@@ -111,10 +103,8 @@ body {
     align-items: center;
     width: 100%;
     max-width: none;
-    height: 100%;
     margin: 0;
     padding: 16px clamp(8px, 2vw, 24px) !important;
-    overflow: hidden;
 }
 .game-page .sidebar {
     display: none;

@@ -5,11 +5,13 @@ class Enemy {
     constructor() {
         this.x = enemyPath[0].x;
         this.y = enemyPath[0].y;
-        this.hp = 3;
+        this.hp = 30;
         this.speed = 58;
         this.radius = 13;
         this.pathIndex = 0;
+        this.distanceTraveled = 0;
         this.reachedEnd = false;
+        this.dead = false;
     }
 
     update(dt) {
@@ -24,10 +26,12 @@ class Enemy {
                 this.x = next.x;
                 this.y = next.y;
                 this.pathIndex += 1;
+                this.distanceTraveled += segmentDistance;
                 distance -= segmentDistance;
             } else {
                 this.x += (dx / segmentDistance) * distance;
                 this.y += (dy / segmentDistance) * distance;
+                this.distanceTraveled += distance;
                 distance = 0;
             }
         }
@@ -53,7 +57,11 @@ function spawnEnemy() {
 }
 
 function updateEnemies(dt) {
-    enemies.forEach((enemy) => enemy.update(dt));
+    enemies.forEach((enemy) => {
+        if (!enemy.dead) {
+            enemy.update(dt);
+        }
+    });
     const reachedCount = enemies.filter((enemy) => enemy.reachedEnd).length;
     enemies = enemies.filter((enemy) => !enemy.reachedEnd);
     return reachedCount;
